@@ -1,5 +1,5 @@
-export const SCHEDULED_JOB_ENDPOINTS = [
-  "/internal/jobs/memberships/expire",
+const MEMBERSHIP_EXPIRY_ENDPOINTS = ["/internal/jobs/memberships/expire"] as const;
+const MAINTENANCE_JOB_ENDPOINTS = [
   "/internal/jobs/memberships/roles/reconcile",
   "/internal/jobs/darkroom/schedule/sweep",
   "/internal/jobs/studio/schedule/sweep",
@@ -7,6 +7,11 @@ export const SCHEDULED_JOB_ENDPOINTS = [
   "/internal/jobs/equipment/reminders/run",
   "/internal/jobs/photographer-requests/expire",
   "/internal/jobs/event-carpools/expire",
+] as const;
+
+export const SCHEDULED_JOB_ENDPOINTS = [
+  ...MEMBERSHIP_EXPIRY_ENDPOINTS,
+  ...MAINTENANCE_JOB_ENDPOINTS,
 ] as const;
 
 const INTERNAL_SOURCE_HEADER = "x-pcc-internal-source";
@@ -51,8 +56,9 @@ export async function runScheduledJobs(
     throw new Error("API_WORKER service binding is required for scheduled jobs.");
   }
 
+  const endpoints = getScheduledJobEndpoints(input.cron);
   const results = await Promise.all(
-    SCHEDULED_JOB_ENDPOINTS.map((path) =>
+    endpoints.map((path) =>
       runApiJob(env.API_WORKER, token, path, input.scheduledTime),
     ),
   );
@@ -71,18 +77,33 @@ export async function runScheduledJobs(
 
   if (failed > 0) {
     console.error("Scheduled job run completed with failures.", {
+      cron: input.cron,
       failed,
       succeeded,
       total: results.length,
     });
   } else {
     console.info("Scheduled job run completed.", {
+      cron: input.cron,
       succeeded,
       total: results.length,
     });
   }
 
   return summary;
+}
+
+function getScheduledJobEndpoints(cron: string): readonly string[] {
+  switch (cron) {
+    case "* * * * *":
+      return MEMBERSHIP_EXPIRY_ENDPOINTS;
+    case "*/30 * * * *":
+      return MAINTENANCE_JOB_ENDPOINTS;
+    case "":
+      return SCHEDULED_JOB_ENDPOINTS;
+    default:
+      throw new Error(`Unknown scheduler cron expression: ${cron}`);
+  }
 }
 
 async function runApiJob(
