@@ -13,7 +13,7 @@ Cloudflare cron Worker that triggers Purdue Photography Club maintenance jobs th
 
 ## What It Does
 
-The Scheduler Worker owns time. The API Worker owns job logic and data changes. On each cron event, this Worker calls the API's internal job endpoints through a Cloudflare service binding and records a structured summary of the run.
+The Scheduler Worker owns time. The API Worker owns job logic and data changes. The one-minute trigger runs membership expiry and processes pending Discord membership roles. The half-hour trigger runs the remaining maintenance jobs. Each trigger calls the API through a Cloudflare service binding and logs a run summary.
 
 ## Flow
 
@@ -24,14 +24,13 @@ sequenceDiagram
   participant API as Private API Worker
   participant Data as D1 and Discord
 
-  Cron->>Scheduler: Scheduled event
-  Scheduler->>API: Membership expiration job
-  Scheduler->>API: Darkroom schedule sweep
-  Scheduler->>API: Studio schedule sweep
-  Scheduler->>API: Darkroom stats sync
-  Scheduler->>API: Equipment reminder job
-  Scheduler->>API: Photographer request expiry job
-  Scheduler->>API: Event carpool expiry job
+  alt Every minute
+    Cron->>Scheduler: Membership expiry trigger
+    Scheduler->>API: Expire due memberships and process pending roles
+  else Every half hour
+    Cron->>Scheduler: Maintenance trigger
+    Scheduler->>API: Run maintenance jobs
+  end
   API->>Data: Owns database and Discord side effects
   API-->>Scheduler: Per-job status and duration
 ```
@@ -40,7 +39,8 @@ sequenceDiagram
 
 | Job | Owner | Purpose |
 | --- | --- | --- |
-| Membership expiration | API Worker | Expire stale memberships and keep dashboard state accurate |
+| Membership expiration | API Worker | Expire due memberships and process pending Discord role updates |
+| Membership role reconciliation | API Worker | Reconcile existing Discord roles after membership role settings change |
 | Darkroom schedule sweep | API Worker | Keep darkroom schedule records and Discord messages current |
 | Studio schedule sweep | API Worker | Keep studio bookings and notifications current |
 | Darkroom stats sync | API Worker | Refresh Discord-facing darkroom stats |
@@ -89,7 +89,7 @@ wrangler.toml                Worker metadata, cron timing, and non-secret bindin
 ## Operating Model
 
 - Keep the Worker small: no direct database access and no Discord side effects.
-- Add new scheduled behavior by adding an API-owned job endpoint first, then adding the path to `SCHEDULED_JOB_ENDPOINTS`.
+- Add the API job endpoint first, then add its path to the endpoint list for the appropriate trigger.
 - Health responses intentionally expose only service status and job count.
 - Failed jobs are logged individually; the run summary keeps successful jobs visible even when one job fails.
 
