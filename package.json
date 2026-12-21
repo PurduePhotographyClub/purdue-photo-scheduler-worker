@@ -9,8 +9,7 @@
     "deploy": "wrangler deploy",
     "dev": "wrangler dev --test-scheduled --port 8790",
     "typecheck": "tsc --noEmit",
-    "doctor": "npx react-doctor@latest --verbose --no-score --yes",
-    "verify": "npm run typecheck && npm run build && npm run doctor"
+    "verify": "npm test && npm run typecheck && npm run build"
   },
   "reactDoctor": {
     "ignore": {

@@ -47,9 +47,9 @@ export async function runScheduledJobs(
   env: Env,
   input: ScheduledRunInput,
 ): Promise<ScheduledJobSummary> {
-  const token = env.INTERNAL_TOKEN?.trim();
+  const token = env.SCHEDULER_WORKER_INTERNAL_TOKEN?.trim() || env.INTERNAL_TOKEN?.trim();
   if (!token) {
-    throw new Error("INTERNAL_TOKEN is required for scheduler-to-API job calls.");
+    throw new Error("SCHEDULER_WORKER_INTERNAL_TOKEN (or INTERNAL_TOKEN) is required for scheduler-to-API job calls.");
   }
 
   if (!env.API_WORKER) {
