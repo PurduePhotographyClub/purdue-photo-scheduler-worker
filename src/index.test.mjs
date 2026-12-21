@@ -128,12 +128,34 @@ test("the membership expiry trigger requires its internal credentials and API bi
   const input = { cron: "* * * * *", scheduledTime: 1_784_001_234_567 };
   await assert.rejects(
     runScheduledJobs({ INTERNAL_TOKEN: " " }, input),
-    /INTERNAL_TOKEN is required/,
+    /SCHEDULER_WORKER_INTERNAL_TOKEN \(or INTERNAL_TOKEN\) is required/,
   );
   await assert.rejects(
     runScheduledJobs({ INTERNAL_TOKEN: "test-internal-token" }, input),
     /API_WORKER service binding is required/,
   );
+});
+
+test("scheduler prefers dedicated SCHEDULER_WORKER_INTERNAL_TOKEN over shared INTERNAL_TOKEN", async () => {
+  const seenTokens = [];
+  const env = {
+    API_WORKER: {
+      fetch: async (request) => {
+        seenTokens.push(request.headers.get("x-internal-token"));
+        return Response.json({ success: true });
+      },
+    },
+    INTERNAL_TOKEN: "shared-legacy-token",
+    SCHEDULER_WORKER_INTERNAL_TOKEN: "dedicated-scheduler-token",
+  };
+
+  const summary = await runScheduledJobs(env, {
+    cron: "* * * * *",
+    scheduledTime: 1_784_001_234_567,
+  });
+
+  assert.equal(summary.succeeded, 1);
+  assert.deepEqual(seenTokens, ["dedicated-scheduler-token"]);
 });
 
 test("a membership expiry transport failure is recorded and the next minute can succeed", async (t) => {

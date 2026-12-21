@@ -4,6 +4,7 @@
 interface __BaseEnv_Env {
 	SCHEDULER_RATE_LIMITER: RateLimit;
 	INTERNAL_TOKEN: string;
+	SCHEDULER_WORKER_INTERNAL_TOKEN?: string;
 	API_WORKER: Fetcher /* purdue-photography-club-api */;
 }
 declare namespace Cloudflare {
